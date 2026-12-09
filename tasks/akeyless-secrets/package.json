@@ -33,18 +33,18 @@
   "license": "ISC",
   "dependencies": {
     "akeyless": "5.0.26",
-    "azure-pipelines-task-lib": "5.281.2"
+    "azure-pipelines-task-lib": "5.283.3"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@vitest/coverage-v8": "5.0.1",
     "cross-env": "10.1.0",
-    "eslint": "10.13.0",
+    "eslint": "10.16.0",
     "eslint-plugin-prettier": "5.5.6",
-    "globals": "17.13.0",
-    "prettier": "3.9.4",
-    "vite": "8.3.5",
-    "vitest": "5.0.1"
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
   },
   "overrides": {
     "esbuild": "0.28.1",
