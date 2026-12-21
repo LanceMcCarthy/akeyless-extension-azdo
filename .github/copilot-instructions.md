@@ -6,7 +6,7 @@ This repository packages an **Azure DevOps Marketplace extension** (`vss-extensi
 
 - `vss-extension.json` — extension manifest (version, publisher, contributions, files included in the `.vsix`).
 - `tasks/` — one subfolder per pipeline task. Each task is self-contained with its own `task.json`, `package.json`, `src/`, and `_tests_/`.
-- `tasks/akeyless-secrets/` — the only task today. Node 20 task (`Node20_1` execution target) that authenticates with Akeyless using an Azure-issued JWT and emits pipeline output variables for static and dynamic secrets.
+- `tasks/akeyless-secrets/` — the only task today. Node 24 task (`Node24` execution target) that authenticates with Akeyless using an Azure-issued JWT and emits pipeline output variables for static and dynamic secrets.
 - `azure-pipelines.yml` — end-to-end "proof" pipeline that exercises the published task on Windows and Linux agents.
 - `.github/workflows/` — `main.yml` (CI: lint + tests on PR/push), `releases.yml` (publish to Marketplace), `dependabot-auto-merge.yml`.
 - `docs/` — user-facing setup and tutorial docs referenced from `README.md` and `task.json` help links.
@@ -26,7 +26,7 @@ Every input/output name and behavior is documented in the root `README.md`. Keep
 
 ## Conventions
 
-- **Language & runtime**: JavaScript (CommonJS `require`), targeting Node 20 (the AzDO agent runtime declared in `task.json`). Do not introduce TypeScript or ESM without updating `task.json`, Jest, and ESLint config.
+- **Language & runtime**: JavaScript (CommonJS `require`), targeting Node 24 (the AzDO agent runtime declared in `task.json`). Do not introduce TypeScript or ESM without updating `task.json`, Jest, and ESLint config.
 - **Formatting**: Prettier (`.prettierrc.json` in the task folder). Run `npm run format`.
 - **Linting**: ESLint flat config (`eslint.config.mjs`). Run `npm run lint`. Fix lint errors rather than disabling rules.
 - **Tests**: Jest, in `tasks/akeyless-secrets/_tests_/`. Tests mock `azure-pipelines-task-lib` and the Akeyless SDK; never make real network calls. Run `npm test`, `npm run test:verbose`, or `npm run test:coverage`.
