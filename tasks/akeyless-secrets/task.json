@@ -13,8 +13,8 @@
   ],
   "version": {
     "Major": 1,
-    "Minor": 4,
-    "Patch": 17
+    "Minor": 5,
+    "Patch": 0
   },
   "instanceNameFormat": "Akeyless Secrets",
   "groups": [
@@ -95,7 +95,7 @@
     }
   ],
   "execution": {
-    "Node20_1": {
+    "Node24": {
       "target": "src/index.js"
     }
   }
