@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json.schemastore.org/vsix-publish",
+  "categories": [
+    "build"
+  ],
+  "identity": {
+    "internalName": "akeyless-extensions"
+  },
+  "overview": "README.md",
+  "priceCategory": "free",
+  "publisher": "LancelotSoftware",
+  "private": false,
+  "qna": true,
+  "repo": "https://github.com/LanceMcCarthy/akeyless-extension-azdo"
+}
