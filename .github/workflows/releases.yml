@@ -10,6 +10,10 @@ permissions:
 env:
   NODE_OPTIONS: "--max_old_space_size=4096"
 
+defaults:
+  run:
+    shell: pwsh
+
 jobs:
   build-and-package:
     runs-on: windows-latest
@@ -18,45 +22,58 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v7
 
+    - name: "Install TFX CLI"
+      run: npm i -g tfx-cli
+
+    - name: "Install VsixPublisher.exe (for OIDC support)"
+      id: install-publisher
+      working-directory: '${{github.workspace}}/tasks/akeyless-secrets'
+      run: |
+        Invoke-WebRequest `
+          -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/${{env.vssdkVersion}}/microsoft.vssdk.buildtools.${{env.vssdkVersion}}.nupkg" `
+          -OutFile ${{env.vssdkPackage}}
+        
+        Expand-Archive `
+          -Path ${{env.vssdkPackage}} `
+          -DestinationPath ${{env.vssdkRoot}} `
+          -Force
+        
+        $vsixPublisher = Get-ChildItem `
+          -Path ${{env.vssdkRoot}} `
+          -Filter "VsixPublisher.exe" `
+          -Recurse `
+          -File | Select-Object -First 1
+
+        if (-not $vsixPublisher) {
+          throw "VsixPublisher.exe not found in Microsoft.VSSDK.BuildTools ${{env.vssdkVersion}}."
+        }
+        
+        echo "vsixPublisherExe=$($vsixPublisher.FullName)" >> "$GITHUB_OUTPUT"
+      env:
+        vssdkVersion: "18.13.1091"
+        vssdkRoot: "${{runner.temp}}/Microsoft.VSSDK.BuildTools.${{env.vssdkVersion}}"
+        vssdkPackage: "${{runner.temp}}/Microsoft.VSSDK.BuildTools.${{env.vssdkVersion}}.zip"
+
     - name: "Prepare code & run tests"
-      working-directory: '${{github.workspace}}\tasks\akeyless-secrets'
+      working-directory: '${{github.workspace}}/tasks/akeyless-secrets'
       run: npm run precommit
+
+    - name: "Package AzDO extension"
+      run: npx tfx-cli extension create --manifest-globs ./vss-extension.json
 
     - name: "Package and publish AzDO extension"
       run: |
-        $ErrorActionPreference = 'Stop'
+        $vsixFile = Get-ChildItem `
+          -Path ${{github.workspace}} `
+          -Filter "LancelotSoftware.akeyless-extensions-*.vsix" `
+          -Recurse `
+          -File | Select-Object -First 1
 
-        # -1- Install TFX CLI and package the extension to get a vsix prepared
-        npm i -g tfx-cli
-        npx tfx-cli extension create --manifest-globs ./vss-extension.json
-
-        # -2- Install an OIDC-capable VsixPublisher.exe
-        $vssdkVersion = "18.13.1091"
-        $vssdkRoot = Join-Path $env:RUNNER_TEMP "Microsoft.VSSDK.BuildTools.$vssdkVersion"
-        $vssdkPackage = Join-Path $env:RUNNER_TEMP "Microsoft.VSSDK.BuildTools.$vssdkVersion.zip"
-        Invoke-WebRequest `
-          -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/$vssdkVersion/microsoft.vssdk.buildtools.$vssdkVersion.nupkg" `
-          -OutFile $vssdkPackage
-        Expand-Archive -Path $vssdkPackage -DestinationPath $vssdkRoot -Force
-
-        # -3- Find the path to the vsix
-        $vsixFile = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Filter "LancelotSoftware.akeyless-extensions-*.vsix" -Recurse -File | Select-Object -First 1
-        if (-not $vsixFile) {
-          throw "VSIX file not found in workspace, cancelling publish."
-        } else {
-          Write-Host "Found VSIX file at: $($vsixFile.FullName)"
-        }
-
-        $vsixPublisher = Get-ChildItem -Path $vssdkRoot -Filter "VsixPublisher.exe" -Recurse -File | Select-Object -First 1
-        if (-not $vsixPublisher) {
-          throw "VsixPublisher.exe not found in Microsoft.VSSDK.BuildTools $vssdkVersion."
-        }
-
-        # -4- Publish to marketplace with GitHub Actions OIDC trusted publishing
-        & $vsixPublisher.FullName publish `
+        & ${{steps.install-publisher.outputs.vsixPublisherExe}} publish `
           -payload "$($vsixFile.FullName)" `
-          -publishManifest "$env:GITHUB_WORKSPACE\vs-publish.json" `
+          -publishManifest "${{github.workspace}}/vs-publish.json" `
           -oidc
+
         if ($LASTEXITCODE -ne 0) {
           exit $LASTEXITCODE
         }
