@@ -3,6 +3,10 @@ name: 'Publish Release'
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  id-token: write
+
 env:
   NODE_OPTIONS: "--max_old_space_size=4096"
 
@@ -22,25 +26,40 @@ jobs:
       run: |
         $ErrorActionPreference = 'Stop'
 
-        # -1- Install VSX CLI
+        # -1- Install TFX CLI and package the extension to get a vsix prepared
         npm i -g tfx-cli
-
-        # -2- Login to VSX marketplace
-        npx tfx login --service-url "https://marketplace.visualstudio.com/" --auth-type pat --token ${{secrets.MARKETPLACE_PAT}}
-
-        # -3- Package the extension
-        # REMINDER: Do NOT auto-bump the version here, it is already set in the branch being published.
         npx tfx-cli extension create --manifest-globs ./vss-extension.json
 
-        # -4- Find the path to the vsix
+        # -2- Install an OIDC-capable VsixPublisher.exe
+        $vssdkVersion = "18.13.1091"
+        $vssdkRoot = Join-Path $env:RUNNER_TEMP "Microsoft.VSSDK.BuildTools.$vssdkVersion"
+        $vssdkPackage = Join-Path $env:RUNNER_TEMP "Microsoft.VSSDK.BuildTools.$vssdkVersion.zip"
+        Invoke-WebRequest `
+          -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/$vssdkVersion/microsoft.vssdk.buildtools.$vssdkVersion.nupkg" `
+          -OutFile $vssdkPackage
+        Expand-Archive -Path $vssdkPackage -DestinationPath $vssdkRoot -Force
+
+        # -3- Find the path to the vsix
         $vsixFile = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Filter "LancelotSoftware.akeyless-extensions-*.vsix" -Recurse -File | Select-Object -First 1
         if (-not $vsixFile) {
           throw "VSIX file not found in workspace, cancelling publish."
+        } else {
+          Write-Host "Found VSIX file at: $($vsixFile.FullName)"
         }
-        Write-Host "Found VSIX file at: $($vsixFile.FullName)"
-        
-        # -5- Publish to marketplace
-        npx tfx extension publish --vsix "$($vsixFile.FullName)" --token ${{secrets.MARKETPLACE_PAT}} --auth-type pat
+
+        $vsixPublisher = Get-ChildItem -Path $vssdkRoot -Filter "VsixPublisher.exe" -Recurse -File | Select-Object -First 1
+        if (-not $vsixPublisher) {
+          throw "VsixPublisher.exe not found in Microsoft.VSSDK.BuildTools $vssdkVersion."
+        }
+
+        # -4- Publish to marketplace with GitHub Actions OIDC trusted publishing
+        & $vsixPublisher.FullName publish `
+          -payload "$($vsixFile.FullName)" `
+          -publishManifest "$env:GITHUB_WORKSPACE\vs-publish.json" `
+          -oidc
+        if ($LASTEXITCODE -ne 0) {
+          exit $LASTEXITCODE
+        }
 
     - uses: actions/upload-artifact@v7
       name: "Attach Artifact"
