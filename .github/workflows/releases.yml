@@ -32,6 +32,10 @@ jobs:
         extension-id: akeyless-extensions
         working-directory: ${{github.workspace}}
         manifest-file: ${{github.workspace}}/vss-extension.json
+        no-wait-validation: true
+        # Waiting for option to set these, will replace 'no-wait-validation: true'
+        # polling-interval-seconds: 30
+        # timeout-minutes: 20
 
     - name: "Attach Artifact"
       uses: actions/upload-artifact@v7
