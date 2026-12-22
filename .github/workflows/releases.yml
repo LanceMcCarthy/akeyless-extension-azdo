@@ -5,7 +5,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write
+  id-token: write # uses Trusted Publishing, the OIDC token can be referenced with {{secrets.ID_TOKEN}} variable and used as a PAT
 
 env:
   NODE_OPTIONS: "--max_old_space_size=4096"
@@ -22,61 +22,34 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v7
 
+    - name: "Prepare code & run tests"
+      working-directory: '${{github.workspace}}\tasks\akeyless-secrets'
+      run: npm run precommit
+
     - name: "Install TFX CLI"
       run: npm i -g tfx-cli
 
-    - name: "Install VsixPublisher.exe (for OIDC support)"
-      id: install-publisher
-      working-directory: '${{github.workspace}}/tasks/akeyless-secrets'
-      run: |
-        Invoke-WebRequest `
-          -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/${{env.vssdkVersion}}/microsoft.vssdk.buildtools.${{env.vssdkVersion}}.nupkg" `
-          -OutFile ${{env.vssdkPackage}}
-        
-        Expand-Archive `
-          -Path ${{env.vssdkPackage}} `
-          -DestinationPath ${{env.vssdkRoot}} `
-          -Force
-        
-        $vsixPublisher = Get-ChildItem `
-          -Path ${{env.vssdkRoot}} `
-          -Filter "VsixPublisher.exe" `
-          -Recurse `
-          -File | Select-Object -First 1
+    - name: "Login to VSX marketplace"
+      run: npx tfx login --service-url "https://marketplace.visualstudio.com/" --auth-type pat --token ${{secrets.ID_TOKEN}}
 
-        if (-not $vsixPublisher) {
-          throw "VsixPublisher.exe not found in Microsoft.VSSDK.BuildTools ${{env.vssdkVersion}}."
-        }
-        
-        echo "vsixPublisherExe=$($vsixPublisher.FullName)" >> "$GITHUB_OUTPUT"
-      env:
-        vssdkVersion: "18.13.1091"
-        vssdkRoot: "${{runner.temp}}/Microsoft.VSSDK.BuildTools.${{env.vssdkVersion}}"
-        vssdkPackage: "${{runner.temp}}/Microsoft.VSSDK.BuildTools.${{env.vssdkVersion}}.zip"
-
-    - name: "Prepare code & run tests"
-      working-directory: '${{github.workspace}}/tasks/akeyless-secrets'
-      run: npm run precommit
-
-    - name: "Package AzDO extension"
+      # REMINDER: Do NOT auto-bump the version here, it is already set in the branch being published.
+    - name: "Package the extension"
       run: npx tfx-cli extension create --manifest-globs ./vss-extension.json
 
-    - name: "Package and publish AzDO extension"
+    - name: "Locate vsix file"
+      id: locate
       run: |
-        $vsixFile = Get-ChildItem `
-          -Path ${{github.workspace}} `
-          -Filter "LancelotSoftware.akeyless-extensions-*.vsix" `
-          -Recurse `
-          -File | Select-Object -First 1
+        $vsixFilePath = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Filter "LancelotSoftware.akeyless-extensions-*.vsix" -Recurse -File | Select-Object -First 1
 
-        & ${{steps.install-publisher.outputs.vsixPublisherExe}} publish `
-          -payload "$($vsixFile.FullName)" `
-          -publishManifest "${{github.workspace}}/vs-publish.json" `
-          -oidc
-
-        if ($LASTEXITCODE -ne 0) {
-          exit $LASTEXITCODE
+        if ($vsixFilePath) {
+          echo "vsixPath=$($vsixFilePath.FullName)" >> "$GITHUB_OUTPUT"
         }
+        else{
+          throw "VSIX file not found in workspace, cancelling."
+        }
+
+    - name: "Publish to marketplace"
+      run: npx tfx extension publish --vsix "${{steps.locate.outputs.vsixPath}}" --auth-type pat --token ${{secrets.ID_TOKEN}}
 
     - uses: actions/upload-artifact@v7
       name: "Attach Artifact"
@@ -84,3 +57,75 @@ jobs:
         name: lancelotsoftware.akeyless-secrets
         path: "**/*.vsix"
         retention-days: 10
+
+
+# This job version uses the VsixPublisher.exe for publishing with OIDC support.
+  # build-and-package:
+  #   runs-on: windows-latest
+  #   name: Prepare and Package
+  #   steps:
+  #   - name: Checkout
+  #     uses: actions/checkout@v7
+
+  #   - name: "Install TFX CLI"
+  #     run: npm i -g tfx-cli
+
+  #   - name: "Install VsixPublisher.exe (for OIDC support)"
+  #     id: install-publisher
+  #     working-directory: '${{github.workspace}}/tasks/akeyless-secrets'
+  #     run: |
+  #       Invoke-WebRequest `
+  #         -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/${{env.vssdkVersion}}/microsoft.vssdk.buildtools.${{env.vssdkVersion}}.nupkg" `
+  #         -OutFile ${{env.vssdkPackage}}
+        
+  #       Expand-Archive `
+  #         -Path ${{env.vssdkPackage}} `
+  #         -DestinationPath ${{env.vssdkRoot}} `
+  #         -Force
+        
+  #       $vsixPublisher = Get-ChildItem `
+  #         -Path ${{env.vssdkRoot}} `
+  #         -Filter "VsixPublisher.exe" `
+  #         -Recurse `
+  #         -File | Select-Object -First 1
+
+  #       if (-not $vsixPublisher) {
+  #         throw "VsixPublisher.exe not found in Microsoft.VSSDK.BuildTools ${{env.vssdkVersion}}."
+  #       }
+        
+  #       echo "vsixPublisherExe=$($vsixPublisher.FullName)" >> "$GITHUB_OUTPUT"
+  #     env:
+  #       vssdkVersion: "18.13.1091"
+  #       vssdkRoot: "${{runner.temp}}/Microsoft.VSSDK.BuildTools.${{env.vssdkVersion}}"
+  #       vssdkPackage: "${{runner.temp}}/Microsoft.VSSDK.BuildTools.${{env.vssdkVersion}}.zip"
+
+  #   - name: "Prepare code & run tests"
+  #     working-directory: '${{github.workspace}}/tasks/akeyless-secrets'
+  #     run: npm run precommit
+
+  #   - name: "Package AzDO extension"
+  #     run: npx tfx-cli extension create --manifest-globs ./vss-extension.json
+
+  #   - name: "Package and publish AzDO extension"
+  #     run: |
+  #       $vsixFile = Get-ChildItem `
+  #         -Path ${{github.workspace}} `
+  #         -Filter "LancelotSoftware.akeyless-extensions-*.vsix" `
+  #         -Recurse `
+  #         -File | Select-Object -First 1
+
+  #       & ${{steps.install-publisher.outputs.vsixPublisherExe}} publish `
+  #         -payload "$($vsixFile.FullName)" `
+  #         -publishManifest "${{github.workspace}}/vs-publish.json" `
+  #         -oidc
+
+  #       if ($LASTEXITCODE -ne 0) {
+  #         exit $LASTEXITCODE
+  #       }
+
+  #   - uses: actions/upload-artifact@v7
+  #     name: "Attach Artifact"
+  #     with:
+  #       name: lancelotsoftware.akeyless-secrets
+  #       path: "**/*.vsix"
+  #       retention-days: 10
