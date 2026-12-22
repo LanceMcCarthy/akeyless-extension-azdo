@@ -36,16 +36,16 @@ jobs:
       id: package-extension
       run: |
         $manifest = Get-Content ./vss-extension.json -Raw | ConvertFrom-Json
+        echo "vsix-version=$($manifest.version)" >> "$GITHUB_OUTPUT"
         npx tfx-cli extension create --manifest-globs ./vss-extension.json
         if ($LASTEXITCODE -ne 0) {
           exit $LASTEXITCODE
         }
-        $vsixFile = Get-ChildItem -Path . -Filter "*.vsix" -File | Select-Object -First 1
-        if (-not $vsixFile) {
+        $vsixFilePath = Join-Path $PWD "LancelotSoftware.akeyless-extensions-$($manifest.version).vsix"
+        if (-not (Test-Path -LiteralPath $vsixFilePath -PathType Leaf)) {
           throw "VSIX file was not found."
         }
-        echo "vsix-file=$($vsixFile.FullName)" >> "$GITHUB_OUTPUT"
-        echo "vsix-version=$($manifest.version)" >> "$GITHUB_OUTPUT"
+        echo "vsix-file=$vsixFilePath" >> "$GITHUB_OUTPUT"
 
     - name: "Install VsixPublisher.exe (for OIDC support)"
       id: install-publisher
