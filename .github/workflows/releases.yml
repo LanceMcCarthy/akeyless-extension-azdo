@@ -10,87 +10,32 @@ permissions:
 
 env:
   NODE_OPTIONS: "--max_old_space_size=4096"
-  vssdkVersion: "18.13.1091"
-
-defaults:
-  run:
-    shell: pwsh
 
 jobs:
-  build-and-package:
+  build-package-publish:
     runs-on: windows-latest
-    name: Prepare and Package
+    name: Package and Publish
     steps:
-    - name: Checkout
+    - name: "Checkout"
       uses: actions/checkout@v7
 
-    - name: "Install TFX CLI"
-      working-directory: '${{github.workspace}}/tasks/akeyless-secrets'
-      run: npm i -g tfx-cli
-
-    - name: "Prepare code & run tests"
+    - name: "Build and Run Tests"
       working-directory: '${{github.workspace}}/tasks/akeyless-secrets'
       run: npm run precommit
 
-    - name: "Package AzDO extension"
-      id: package-extension
-      run: |
-        $manifest = Get-Content ./vss-extension.json -Raw | ConvertFrom-Json
-        npx tfx-cli extension create --manifest-globs ./vss-extension.json
-        if ($LASTEXITCODE -ne 0) {
-          exit $LASTEXITCODE
-        }
-        $vsixFile = Get-ChildItem -Path . -Filter "*.vsix" -File | Select-Object -First 1
-        if (-not $vsixFile) {
-          throw "VSIX file was not found."
-        }
-        echo "vsix-file=$($vsixFile.FullName)" >> "$GITHUB_OUTPUT"
-        echo "vsix-version=$($manifest.version)" >> "$GITHUB_OUTPUT"
-
-    - name: "Install VsixPublisher.exe (for OIDC support)"
-      id: install-publisher
-      run: |
-        $vssdkRoot = Join-Path $env:RUNNER_TEMP "Microsoft.VSSDK.BuildTools.${{env.vssdkVersion}}"
-        $vssdkPackage = "$vssdkRoot.zip"
-        Invoke-WebRequest `
-          -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/${{env.vssdkVersion}}/microsoft.vssdk.buildtools.${{env.vssdkVersion}}.nupkg" `
-          -OutFile $vssdkPackage
-        Expand-Archive `
-          -Path $vssdkPackage `
-          -DestinationPath $vssdkRoot `
-          -Force
-        $vsixPublisher = Get-ChildItem `
-          -Path $vssdkRoot `
-          -Filter "VsixPublisher.exe" `
-          -Recurse `
-          -File | Select-Object -First 1
-        if (-not $vsixPublisher) {
-          throw "VsixPublisher.exe not installed."
-        }
-        echo "vsix-publisher=$($vsixPublisher.FullName)" >> "$GITHUB_OUTPUT"
-
-    - name: "Publish AzDO extension"
-      run: |
-        if ([string]::IsNullOrWhiteSpace($env:VSIX_FILE)) {
-          throw "Vsix file not found."
-        }
-        if ([string]::IsNullOrWhiteSpace($env:VSIX_PUBLISHER)) {
-          throw "VsixPublisher.exe not found in Microsoft.VSSDK.BuildTools ${{env.vssdkVersion}}."
-        }
-        & $env:VSIX_PUBLISHER publish `
-          -payload $env:VSIX_FILE `
-          -publishManifest "${{github.workspace}}/vs-publish.json" `
-          -oidc
-        if ($LASTEXITCODE -ne 0) {
-          exit $LASTEXITCODE
-        }
-      env:
-        VSIX_FILE: ${{steps.package-extension.outputs.vsix-file}}
-        VSIX_PUBLISHER: ${{steps.install-publisher.outputs.vsix-publisher}}
-
-    - uses: actions/upload-artifact@v7
-      name: "Attach Artifact"
+    - name: "Publish Extension"
+      uses: jessehouwing/azdo-marketplace/publish@a6ddb3c5b1da507a9c0b656d4d494983b3d8d762 #v6.5.0
+      id: publish
       with:
-        name: "lancelotsoftware.akeyless-secrets-v${{steps.package-extension.outputs.vsix-version}}"
-        path: ${{steps.package-extension.outputs.vsix-file}}
+        auth-type: actions-oidc
+        publisher-id: LancelotSoftware
+        extension-id: akeyless-extensions
+        working-directory: ${{github.workspace}}
+        manifest-file: ${{github.workspace}}/vss-extension.json
+
+    - name: "Attach Artifact"
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{steps.publish.outputs.vsix-file-name}}
+        path: ${{steps.publish.outputs.vsix-file}}
         retention-days: 10
