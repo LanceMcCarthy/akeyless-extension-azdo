@@ -25,7 +25,7 @@ jobs:
         auth-type: actions-oidc
         publisher-id: LancelotSoftware
         extension-id: akeyless-extensions
-        working-directory: ${{github.workspace}}/tasks/akeyless-secrets
+        working-directory: ${{github.workspace}}
         manifest-file: ${{github.workspace}}/vss-extension.json
 
     - uses: actions/upload-artifact@v7
