@@ -16,10 +16,15 @@ jobs:
     runs-on: windows-latest
     name: Package and Publish
     steps:
-    - name: Checkout
+    - name: "Checkout"
       uses: actions/checkout@v7
 
-    - uses: jessehouwing/azdo-marketplace/publish@a6ddb3c5b1da507a9c0b656d4d494983b3d8d762 #v6.5.0
+    - name: "Build and Run Tests"
+      working-directory: '${{github.workspace}}/tasks/akeyless-secrets'
+      run: npm run precommit
+
+    - name: "Publish Extension"
+      uses: jessehouwing/azdo-marketplace/publish@a6ddb3c5b1da507a9c0b656d4d494983b3d8d762 #v6.5.0
       id: publish
       with:
         auth-type: actions-oidc
@@ -28,8 +33,8 @@ jobs:
         working-directory: ${{github.workspace}}
         manifest-file: ${{github.workspace}}/vss-extension.json
 
-    - uses: actions/upload-artifact@v7
-      name: "Attach Artifact"
+    - name: "Attach Artifact"
+      uses: actions/upload-artifact@v7
       with:
         name: ${{steps.publish.outputs.vsix-file-name}}
         path: ${{steps.publish.outputs.vsix-file}}
