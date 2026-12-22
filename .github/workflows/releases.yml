@@ -36,16 +36,16 @@ jobs:
       id: package-extension
       run: |
         $manifest = Get-Content ./vss-extension.json -Raw | ConvertFrom-Json
-        echo "vsix-version=$($manifest.version)" >> "$GITHUB_OUTPUT"
         npx tfx-cli extension create --manifest-globs ./vss-extension.json
         if ($LASTEXITCODE -ne 0) {
           exit $LASTEXITCODE
         }
-        $vsixFilePath = Join-Path $PWD "LancelotSoftware.akeyless-extensions-$($manifest.version).vsix"
+        $vsixFilePath = Get-ChildItem -Path . -Filter "*.vsix" -File | Select-Object -First 1 | ForEach-Object { $_.FullName }
         if (-not (Test-Path -LiteralPath $vsixFilePath -PathType Leaf)) {
           throw "VSIX file was not found."
         }
-        echo "vsix-file=$vsixFilePath" >> "$GITHUB_OUTPUT"
+        echo "vsix-version=$($manifest.version)" >> "$env:GITHUB_OUTPUT"
+        echo "vsix-file=$vsixFilePath" >> "$env:GITHUB_OUTPUT"
 
     - name: "Install VsixPublisher.exe (for OIDC support)"
       id: install-publisher
@@ -67,7 +67,7 @@ jobs:
         if (-not $vsixPublisher) {
           throw "VsixPublisher.exe not installed."
         }
-        echo "vsix-publisher=$($vsixPublisher.FullName)" >> "$GITHUB_OUTPUT"
+        echo "vsix-publisher=$($vsixPublisher.FullName)" >> "$env:GITHUB_OUTPUT"
 
     - name: "Publish AzDO extension"
       run: |
