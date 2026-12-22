@@ -40,10 +40,11 @@ jobs:
         if ($LASTEXITCODE -ne 0) {
           exit $LASTEXITCODE
         }
-        if (-not (Test-Path -LiteralPath $vsixFile -PathType Leaf)) {
-          throw "VSIX file was not created: $vsixFile"
+        $vsixFile = Get-ChildItem -Path . -Filter "*.vsix" -File | Select-Object -First 1
+        if (-not $vsixFile) {
+          throw "VSIX file was not found."
         }
-        echo "vsix-file=$vsixFile" >> "$GITHUB_OUTPUT"
+        echo "vsix-file=$($vsixFile.FullName)" >> "$GITHUB_OUTPUT"
         echo "vsix-version=$($manifest.version)" >> "$GITHUB_OUTPUT"
 
     - name: "Install VsixPublisher.exe (for OIDC support)"
@@ -90,6 +91,6 @@ jobs:
     - uses: actions/upload-artifact@v7
       name: "Attach Artifact"
       with:
-        name: "lancelotsoftware.akeyless-secrets.v${{steps.package-extension.outputs.vsix-version}}"
+        name: "lancelotsoftware.akeyless-secrets-v${{steps.package-extension.outputs.vsix-version}}"
         path: ${{steps.package-extension.outputs.vsix-file}}
         retention-days: 10
